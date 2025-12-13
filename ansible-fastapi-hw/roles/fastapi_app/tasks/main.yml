@@ -1,0 +1,49 @@
+---
+# Создаем директорию для приложения на сервере
+- name: Create application directory
+  ansible.builtin.file:
+    path: /opt/fastapi_app
+    state: directory
+    mode: '0755'  # Права: владелец может все, остальные - читать и выполнять
+
+# Копируем файлы приложения из роли на сервер
+# Файлы лежат в roles/fastapi_app/files/app/, поэтому путь начинается с app/
+- name: Copy application files
+  ansible.builtin.copy:
+    src: "app/{{ item }}"  # Путь относительно директории files/ роли
+    dest: /opt/fastapi_app/
+    mode: '0644'  # Права: все могут читать, владелец может писать
+  loop:
+    - main.py
+    - requirements.txt
+    - Dockerfile
+
+# Собираем Docker-образ из Dockerfile
+# force_source: yes означает, что образ будет пересобран, даже если уже существует
+- name: Build Docker image
+  community.docker.docker_image:
+    name: fastapi
+    tag: latest
+    source: build
+    build:
+      path: /opt/fastapi_app  # Директория с Dockerfile
+      dockerfile: Dockerfile
+    force_source: yes  # Всегда пересобираем образ (для идемпотентности)
+
+# Останавливаем и удаляем контейнер, если он уже существует
+# Это нужно для того, чтобы можно было пересоздать контейнер с новыми настройками
+- name: Ensure container is stopped before recreation
+  community.docker.docker_container:
+    name: fastapi_container
+    state: absent  # Удаляем контейнер, если он есть
+
+# Запускаем контейнер с приложением
+- name: Run FastAPI container
+  community.docker.docker_container:
+    name: fastapi_container
+    image: fastapi:latest
+    state: started
+    ports:
+      - "80:8000"  # Пробрасываем порт 80 хоста на порт 8000 контейнера
+    restart_policy: always  # Контейнер будет автоматически перезапускаться при падении или перезагрузке сервера
+

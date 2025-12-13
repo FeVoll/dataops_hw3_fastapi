@@ -1,0 +1,49 @@
+---
+# Устанавливаем пакеты, которые нужны для добавления репозитория Docker
+- name: Install prerequisites for Docker repository
+  ansible.builtin.apt:
+    name:
+      - apt-transport-https  # Для работы с HTTPS репозиториями
+      - ca-certificates       # Сертификаты для проверки подписей
+      - curl                  # Для скачивания ключей
+      - gnupg                 # Для работы с GPG ключами
+      - lsb-release           # Для определения версии Ubuntu
+    state: present
+    update_cache: yes  # Обновляем список пакетов перед установкой
+
+# Добавляем GPG ключ Docker для проверки подлинности пакетов
+- name: Add Docker GPG key
+  ansible.builtin.apt_key:
+    url: https://download.docker.com/linux/ubuntu/gpg
+    state: present
+
+# Подключаем официальный репозиторий Docker
+# Используем переменную ansible_distribution_release для автоматического определения версии Ubuntu
+- name: Add Docker repository
+  ansible.builtin.apt_repository:
+    repo: "deb [arch=amd64] https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable"
+    state: present
+
+# Устанавливаем сам Docker и необходимые компоненты
+- name: Install Docker packages
+  ansible.builtin.apt:
+    name:
+      - docker-ce          # Docker Community Edition
+      - docker-ce-cli       # CLI для Docker
+      - containerd.io       # Runtime для контейнеров
+    state: present
+    update_cache: yes  # Обновляем кэш после добавления нового репозитория
+
+# Ставим Python библиотеку docker, чтобы Ansible мог управлять Docker через Python API
+- name: Install Python docker library
+  ansible.builtin.pip:
+    name: docker
+    state: present
+
+# Запускаем службу Docker и включаем автозапуск при загрузке системы
+- name: Start and enable Docker service
+  ansible.builtin.systemd:
+    name: docker
+    state: started   # Запускаем службу
+    enabled: yes     # Включаем автозапуск
+
